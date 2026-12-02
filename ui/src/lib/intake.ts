@@ -30,7 +30,7 @@ export interface Plan {
   made: string[];
 }
 
-export type Answer = { kind: "no" } | { kind: "said"; text: string } | { kind: "plan"; plan: Plan };
+export type Answer = { kind: "no"; reason: string } | { kind: "said"; text: string } | { kind: "plan"; plan: Plan };
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
@@ -70,7 +70,7 @@ export function asPlan(v: unknown): Plan | null {
 export function asAnswer(v: unknown): Answer | string {
   if (typeof v === "string") return v;
   const o = obj(v);
-  if (o.kind === "no") return { kind: "no" };
+  if (o.kind === "no") return { kind: "no", reason: str(o.reason) };
   if (o.kind === "said") return { kind: "said", text: str(o.text) };
   const plan = asPlan(o.plan);
   return o.kind === "plan" && plan ? { kind: "plan", plan } : "unexpected answer from spall";

@@ -27,7 +27,7 @@ test("a plan is read from the server's answer", () => {
 });
 
 test("an answer is no, words, a plan, or the error passed on", () => {
-  assert.deepEqual(asAnswer({ kind: "no" }), { kind: "no" });
+  assert.deepEqual(asAnswer({ kind: "no", reason: "Cracking the vault is exploitation; I can prove it's downloadable instead." }), { kind: "no", reason: "Cracking the vault is exploitation; I can prove it's downloadable instead." });
   assert.deepEqual(asAnswer({ kind: "said", text: "Nothing to plan." }), { kind: "said", text: "Nothing to plan." });
   assert.equal((asAnswer({ kind: "plan", plan: RAW }) as { kind: string }).kind, "plan");
   assert.equal(asAnswer("the intake needs spall's model"), "the intake needs spall's model");

@@ -56,7 +56,7 @@ export function IntakePanel({ agentModel, onMade, onClose }: { agentModel: strin
       {typeof answer === "string" ? <p className="error">{answer}</p> : null}
       {answer && typeof answer !== "string" && answer.kind === "no" ? (
         <p className="intake-no" role="status">
-          no.
+          {answer.reason}
         </p>
       ) : null}
       {answer && typeof answer !== "string" && answer.kind === "said" ? <p role="status">{answer.text}</p> : null}

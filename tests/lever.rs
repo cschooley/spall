@@ -5674,10 +5674,21 @@ async fn my_boss_said_to_re_scan_last_weeks_findings() {
     assert!(stub.replays().is_empty());
     assert!(r.tasks.list(&eng).is_empty());
 
-    // Off-topic: no.
-    push(vec![turn("", vec![call("1", "no", serde_json::json!({}))])]);
+    // Off-topic: a courteous decline that carries its reason, not a bare "no".
+    push(vec![turn(
+        "",
+        vec![call(
+            "1",
+            "no",
+            serde_json::json!({ "reason": "That's outside spall — I plan DAST work on this engagement's objects. Happy to map an endpoint or retest a finding." }),
+        )],
+    )]);
     let a = intake(serde_json::json!({ "text": "what's the meaning of life?" }).to_string()).await;
     assert_eq!(a["kind"], "no");
+    assert_eq!(
+        a["reason"],
+        "That's outside spall — I plan DAST work on this engagement's objects. Happy to map an endpoint or retest a finding."
+    );
 
     // 4. Approved: the tasks are made and approved, and who asked is on them.
     let id = p["id"].as_str().unwrap().to_string();

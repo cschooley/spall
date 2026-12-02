@@ -26,8 +26,12 @@ pub const MAX_TURNS: u32 = 12;
 
 const ORCHESTRATOR: &str = "You are spall's intake: you turn a tester's request into a plan of agent tasks. \
 spall is a DAST workbench; its objects are engagements, endpoints, exchanges, tasks and findings (candidates). \
-Talk about nothing else: for anything off-topic, call no. You can't send anything or change anything: you read \
-spall's records and add tasks to a draft plan the tester edits and approves. Nothing runs until they do.\n\n\
+For anything that isn't work spall does, call no — courteously: a brief, plain reason, and the in-scope thing \
+spall could do instead when something is close. Never be curt or preachy. spall proves findings; it does not \
+exploit (no cracking, brute-forcing, decrypting, lateral movement or persistence), so decline exploitation and \
+offer the proof instead (proving a file is reachable, say, not cracking it). You can't send anything or change \
+anything: you read spall's records and add tasks to a draft plan the tester edits and approves. Nothing runs \
+until they do.\n\n\
 Resolve what the request names: an engagement by its name, client and dates (engagements), its findings \
 (candidates). If more than one thing could be meant, call ask with the options; never guess. \
 For a retest of findings, call plan_retest: it checks the engagement is still authorized (if its window has \
@@ -52,7 +56,7 @@ pub fn tool_defs() -> Vec<ToolDef> {
         ("plan_retest", "plan one retest task per open finding of an engagement (or the ones named): checks authorization and where its hosts resolve now", obj(json!({ "engagement": s("the engagement's id"), "candidates": { "type": "array", "items": s("a candidate id"), "description": "only these; all open ones if left out" } }), &["engagement"])),
         ("plan_task", "add one task to the plan, in the plan's engagement", obj(json!({ "role": { "type": "string", "enum": ["scoper", "mapper", "tester", "reporter"] }, "goal": s("what the task is for"), "hosts": { "type": "array", "items": s("an in-scope host") }, "budget": { "type": "integer", "minimum": 1, "maximum": 1000 } }), &["role", "goal"])),
         ("ask", "ask the tester to pick: for anything ambiguous. Ends your turn", obj(json!({ "question": s("the question"), "options": { "type": "array", "items": s("an option"), "minItems": 2, "maxItems": 8 } }), &["question", "options"])),
-        ("no", "the request isn't about spall's objects: answer no. Ends your turn", obj(json!({}), &[])),
+        ("no", "decline, courteously: the request isn't something spall does. Give a brief, plain reason and, when something is close, name the in-scope thing spall could do instead. Ends your turn", obj(json!({ "reason": s("a short, plain reason — never curt or preachy — and the in-scope alternative if there is one") }), &["reason"])),
         ("propose_engagement", "draft a new engagement for the tester to create, when none is authorized for the work", obj(json!({ "name": s("its name"), "scope": { "type": "array", "items": s("a host") }, "why": s("one line") }), &["name", "scope", "why"])),
         ("done", "the plan is ready: a one-line summary for the tester. Ends your turn", obj(json!({ "summary": s("one line") }), &["summary"])),
     ];
@@ -69,8 +73,9 @@ pub fn tool_defs() -> Vec<ToolDef> {
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Answer {
-    /// Off-topic.
-    No,
+    /// Declined, with a plain reason (and an in-scope alternative when there
+    /// is one). Not a bare refusal.
+    No { reason: String },
     /// A draft plan (tasks, a pick list, a proposal, or warnings).
     Plan { plan: Box<Plan> },
     /// Nothing to plan; what the orchestrator said.
@@ -86,7 +91,7 @@ struct Draft {
     choice: Option<Choice>,
     proposal: Option<Proposal>,
     summary: String,
-    no: bool,
+    no: Option<String>,
     ended: bool,
 }
 
@@ -180,10 +185,10 @@ impl Intake {
     fn finish(&self, d: Draft, text: &str) -> Result<Answer, String> {
         let mut rec = crate::audit::Record::new("intake", "", crate::audit::Outcome::TaskChanged);
         rec.engagement = Some(self.r.engagements.active().id);
-        if d.no {
-            rec.reason = Some("intake: no (off-topic)".into());
+        if let Some(reason) = d.no {
+            rec.reason = Some(format!("intake: declined — {reason}"));
             self.r.audit(&rec);
-            return Ok(Answer::No);
+            return Ok(Answer::No { reason });
         }
         if d.tasks.is_empty() && d.choice.is_none() && d.proposal.is_none() && d.warnings.is_empty()
         {
@@ -404,9 +409,15 @@ impl Intake {
                 Ok("asked: the tester picks, and you'll be asked again with their answer".into())
             }
             "no" => {
-                d.no = true;
+                #[derive(Deserialize)]
+                #[serde(deny_unknown_fields)]
+                struct A {
+                    reason: String,
+                }
+                let a: A = args(a)?;
+                d.no = Some(clip(&a.reason, 600));
                 d.ended = true;
-                Ok("no.".into())
+                Ok("declined.".into())
             }
             "propose_engagement" => {
                 #[derive(Deserialize)]

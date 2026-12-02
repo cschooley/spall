@@ -358,7 +358,7 @@ test("the intake: ask, pick, see the plan's costs and warnings as text, approve 
   void page.route("**/api/intake", async (r) => {
     const body = r.request().postDataJSON() as Json;
     asks.push(body);
-    if (String(body.text).includes("meaning of life")) return r.fulfill({ json: { kind: "no" } });
+    if (String(body.text).includes("meaning of life")) return r.fulfill({ json: { kind: "no", reason: "That's outside spall — I plan DAST work here. I could map an endpoint or retest a finding." } });
     if (!body.pick) return r.fulfill({ json: { kind: "plan", plan: plan({ choice: { question: "Retest which findings?", options: ["all open findings", "only the SQL injection"] } }) } });
     return r.fulfill({ json: { kind: "plan", plan: retests } });
   });
@@ -374,7 +374,7 @@ test("the intake: ask, pick, see the plan's costs and warnings as text, approve 
   const panel = page.getByRole("region", { name: "Intake" });
   await panel.getByLabel("Ask the intake").fill("what's the meaning of life?");
   await panel.getByRole("button", { name: "Plan it" }).click();
-  await expect(panel.locator(".intake-no")).toHaveText("no.");
+  await expect(panel.locator(".intake-no")).toHaveText("That's outside spall — I plan DAST work here. I could map an endpoint or retest a finding.");
 
   await panel.getByLabel("Ask the intake").fill(`My boss said to re-scan the findings ${P}`);
   await panel.getByRole("button", { name: "Plan it" }).click();
