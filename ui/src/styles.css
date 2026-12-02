@@ -394,6 +394,16 @@ button.link:hover { color: var(--vg-text-primary); background: none; }
 /* scope all on: every host is in scope, so say so where it's always seen. */
 .statusbar .scope-all, .statusbar .testing-closed { color: var(--vg-accent-rust); font-weight: 600; }
 .statusbar a.to-triage { color: var(--vg-accent-rust); font-weight: 600; text-decoration: none; }
+/* App-wide cue: a persistent, gently pulsing badge whenever a task waits on
+   you — so a missed alert still leaves something that catches the eye. */
+.statusbar a.approval-cue { display: inline-flex; align-items: center; gap: 6px; padding: 1px var(--vg-space-3); border-radius: var(--vg-radius-sm); background: var(--vg-accent-rust); color: var(--vg-bg-base); font-weight: 600; text-decoration: none; animation: cue-pulse var(--vg-motion-pulse) var(--vg-easing) infinite; }
+.statusbar a.approval-cue::before { content: "●"; font-size: 8px; }
+@keyframes cue-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--vg-accent-rust) 60%, transparent); }
+  70% { box-shadow: 0 0 0 6px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+@media (prefers-reduced-motion: reduce) { .statusbar a.approval-cue { animation: none; } }
 .statusbar a.oob-status { color: var(--vg-text-tertiary); text-decoration: none; }
 .statusbar a.oob-status:hover { color: var(--vg-text-secondary); }
 .statusbar .engagement-name { color: var(--vg-text-secondary); max-width: 24ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -651,6 +661,12 @@ main.findings-main { display: block; min-height: 0; overflow: hidden; }
 .approval .row-actions { flex-wrap: wrap; }
 .approval .deny { display: flex; gap: var(--vg-space-2); }
 .approval .deny input { flex: 1; min-width: 0; }
+/* The primary approve action: reverse-video so the eye lands on it. */
+.approval .row-actions button.primary { background: var(--vg-accent-rust); border-color: var(--vg-accent-rust); color: var(--vg-bg-base); font-weight: 600; }
+.approval .row-actions button.primary:hover:not(:disabled) { filter: brightness(1.08); }
+/* When something needs you, "Waiting on you" floats to the top of the grid,
+   full width, as a framed banner — never buried under scope/rules/setup. */
+.eng-grid .sect.attention { order: -1; grid-column: 1 / -1; padding: var(--vg-space-4); border: 1px solid var(--vg-accent-rust); border-radius: var(--vg-radius-sm); }
 
 /* Attribution (#62): ◆ and a label, never color alone */
 .by-agent { margin-left: var(--vg-space-2); padding: 0 4px; border: 1px solid var(--vg-border-strong); border-radius: var(--vg-radius-sm); font: 500 var(--vg-text-xs) var(--vg-font-mono); color: var(--vg-text-primary); white-space: nowrap; }

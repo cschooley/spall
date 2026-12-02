@@ -59,6 +59,10 @@ test("waiting tasks show exactly what would be sent, as text; approve once and a
   const group = page.getByRole("group", { name: "Tasks waiting on approval" });
   await expect(group.locator("h4")).toHaveText("Tasks waiting on approval · 2");
   await expect(page.locator(".statusbar")).toContainText("2 waiting on approval");
+  // App-wide cue: a distinct badge in the status bar that jumps to the engagement.
+  await expect(page.locator(".statusbar a.approval-cue")).toHaveAttribute("href", "#engagement");
+  // "Waiting on you" floats to the top of the grid as a framed banner, not buried.
+  await expect(page.locator(".eng-grid .sect.attention")).toContainText("Tasks waiting on approval");
 
   const cards = group.locator("article.approval");
   await expect(cards).toHaveCount(2);
@@ -77,6 +81,8 @@ test("waiting tasks show exactly what would be sent, as text; approve once and a
   expect(await page.locator(".approval img").count()).toBe(0);
   expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined();
 
+  // Approve once is the reverse-video primary action.
+  await expect(t1.getByRole("button", { name: "Approve once" })).toHaveClass(/primary/);
   await t1.getByRole("button", { name: "Approve once" }).click();
   await expect(cards).toHaveCount(1);
   const t2 = cards.nth(0);

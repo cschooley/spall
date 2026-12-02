@@ -73,7 +73,7 @@ export function Card({ w, onDone }: { w: Waiting; onDone(): void }) {
         <dd>{costText(w)}</dd>
       </dl>
       <div className="row-actions">
-        <button type="button" disabled={busy} onClick={() => void go({ op: "approve_once" })} title="Send exactly this request, once, within 10 minutes">
+        <button type="button" className="primary" disabled={busy} onClick={() => void go({ op: "approve_once" })} title="Send exactly this request, once, within 10 minutes">
           Approve once
         </button>
         <button

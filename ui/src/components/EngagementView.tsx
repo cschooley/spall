@@ -87,9 +87,9 @@ export function EngagementView({
   );
 }
 
-function Section({ title, label, actions, children }: { title: string; label?: string; actions?: ReactNode; children: ReactNode }) {
+function Section({ title, label, actions, className, children }: { title: string; label?: string; actions?: ReactNode; className?: string; children: ReactNode }) {
   return (
-    <section className="sect" aria-label={label ?? title}>
+    <section className={className ? `sect ${className}` : "sect"} aria-label={label ?? title}>
       <h3>
         {title}
         {actions ? <span className="sect-actions">{actions}</span> : null}
@@ -1007,8 +1007,11 @@ function Waiting({ toTriage, waitingApproval, onChanged }: { toTriage: number | 
     };
   }, [toTriage]);
   const waiting = Array.isArray(list) ? list.filter((c) => stateOf(c) === "to triage").reverse() : [];
+  // When something actually needs you, float this to the top of the grid
+  // (full width) so it isn't buried under scope/rules/setup.
+  const attention = (waitingApproval ?? 0) > 0 || waiting.length > 0;
   return (
-    <Section title="Waiting on you">
+    <Section title="Waiting on you" className={attention ? "attention" : undefined}>
       <div className="waiting" role="group" aria-label="Candidates to triage">
         <h4>
           <a href="#findings">{`Candidates to triage · ${waiting.length}`}</a>

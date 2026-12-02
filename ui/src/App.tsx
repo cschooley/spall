@@ -941,7 +941,7 @@ export function App() {
           </a>
         ) : null}
         {status.waitingApproval ? (
-          <a className="to-triage" href="#engagement" title="Agent tasks waiting for your approval (Engagement, 1)">
+          <a className="approval-cue" href="#engagement" title="Agent tasks waiting for your approval (Engagement, 1)">
             {`${status.waitingApproval} waiting on approval`}
           </a>
         ) : null}
