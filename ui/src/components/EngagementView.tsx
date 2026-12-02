@@ -119,13 +119,17 @@ export function EngagementView({
           <Waiting toTriage={toTriage} waitingApproval={waitingApproval} onChanged={onChanged} />
         </div>
       ) : tab === "scope" ? (
-        <div className="eng-grid">
-          <Details e={e} onChanged={done} />
-          <ScopePanel e={e} onChanged={done} />
-          <HostsPanel listing={hosts} onChanged={done} />
-          <NeverPanel key={e.id} onChanged={done} />
-          <RulesPanel e={e} onChanged={done} />
-          <ChecksPanel key={`checks-${e.id}`} onChanged={done} />
+        <div className="eng-cols">
+          <div className="eng-col">
+            <Details e={e} onChanged={done} />
+            <RulesPanel e={e} onChanged={done} />
+            <ChecksPanel key={`checks-${e.id}`} onChanged={done} />
+            <NeverPanel key={e.id} onChanged={done} />
+          </div>
+          <div className="eng-col">
+            <ScopePanel e={e} onChanged={done} />
+            <HostsPanel listing={hosts} onChanged={done} />
+          </div>
         </div>
       ) : tab === "setup" ? (
         <div className="eng-grid">

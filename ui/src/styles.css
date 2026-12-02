@@ -38,6 +38,19 @@ kbd {
 .launch { position: relative; }
 .launch > button { width: 30px; height: 30px; padding: 0; display: grid; place-items: center; border-color: transparent; color: var(--vg-text-secondary); }
 .launch > button:hover, .launch.open > button { border-color: var(--vg-border-strong); color: var(--vg-text-primary); background: none; }
+/* The brand doubles as the suite switcher's trigger; its panel drops at the left. */
+.launch > button.brand { width: auto; height: auto; padding: var(--vg-space-1) var(--vg-space-2); display: inline-flex; border: 1px solid transparent; border-radius: var(--vg-radius-sm); background: none; color: var(--vg-text-primary); cursor: pointer; }
+.launch > button.brand:hover, .launch.open > button.brand { border-color: var(--vg-border-strong); background: var(--vg-bg-raised); }
+.launch .panel { left: 0; right: auto; }
+/* Settings menu (the wrench): per-tester controls — alerts, e-stop, theme — and future config. */
+.config { position: relative; }
+.config > .config-btn { width: 30px; height: 30px; padding: 0; display: grid; place-items: center; border: 1px solid transparent; border-radius: var(--vg-radius-sm); background: none; color: var(--vg-text-secondary); cursor: pointer; }
+.config > .config-btn:hover, .config.open > .config-btn { border-color: var(--vg-border-strong); color: var(--vg-text-primary); }
+.config .menu {
+  position: absolute; right: 0; top: 36px; z-index: 10; min-width: 200px; padding: var(--vg-space-4);
+  display: flex; flex-direction: column; align-items: flex-start; gap: var(--vg-space-4);
+  background: var(--vg-bg-raised); border: 1px solid var(--vg-border-strong); border-radius: var(--vg-radius-md);
+}
 .grid9 { display: grid; grid-template-columns: repeat(3, 3px); gap: 3px; }
 .grid9 i { width: 3px; height: 3px; background: currentColor; border-radius: 1px; }
 .panel {
@@ -447,6 +460,10 @@ main.eng-main { display: block; overflow: auto; background: var(--vg-bg-base); }
 .eng-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: var(--vg-space-6); align-items: start; }
 /* The view is tabbed by workflow phase, not one long page. The Status tab
    carries a count badge that pulses when an approval is waiting. */
+/* Two explicit columns that each stack their panels, so a short panel never
+   leaves a tall gap beside a long one (the Scope & rules tab). */
+.eng-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: var(--vg-space-6); align-items: start; }
+.eng-col { display: flex; flex-direction: column; gap: var(--vg-space-6); min-width: 0; }
 .eng .eng-tabs { padding: 0; margin-bottom: var(--vg-space-5); }
 .eng .eng-tabs button { cursor: pointer; }
 .eng-tabs .count.urgent { background: var(--vg-accent-rust); color: var(--vg-bg-base); animation: cue-pulse var(--vg-motion-pulse) var(--vg-easing) infinite; }

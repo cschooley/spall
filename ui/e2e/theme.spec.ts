@@ -18,6 +18,7 @@ const bodyBg = (page: import("@playwright/test").Page) =>
 
 test("dark rust is the default, with no data-theme attribute", async ({ page }) => {
   await page.goto("/#traffic");
+  await page.getByRole("button", { name: "Settings" }).click();
   expect(await page.evaluate(() => document.documentElement.getAttribute("data-theme"))).toBeNull();
   expect(await bodyBg(page)).toBe(bgBase("rust"));
   await expect(page.getByRole("group", { name: "Metal" }).getByRole("button", { name: "Rust" })).toHaveAttribute(
@@ -28,6 +29,7 @@ test("dark rust is the default, with no data-theme attribute", async ({ page }) 
 
 test("the picker reaches all four themes, each with its own tokens, and is remembered", async ({ page }) => {
   await page.goto("/#traffic");
+  await page.getByRole("button", { name: "Settings" }).click();
   const brand = page.getByRole("group", { name: "Metal" });
   const mode = page.getByRole("group", { name: "Brightness" });
   for (const [b, m, theme] of [

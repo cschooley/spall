@@ -46,12 +46,9 @@ export function Launcher() {
 
   return (
     <div className={open ? "launch open" : "launch"} ref={root}>
-      <button type="button" aria-label="Switch tool" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <span className="grid9" aria-hidden>
-          {Array.from({ length: 9 }, (_, i) => (
-            <i key={i} />
-          ))}
-        </span>
+      <button type="button" className="brand" aria-label="Switch tool" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <Icon name="icons/spall" size={22} />
+        spall
       </button>
       {open ? (
         <div className="panel" role="group" aria-label="Suite tools">

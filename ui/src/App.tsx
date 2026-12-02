@@ -12,7 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { execute, paletteItems, type Ctx, type OutKind, type PaletteItem, type ReplayEdit } from "./commands/registry.ts";
 import { CommandPalette } from "./components/CommandPalette.tsx";
 import { Console } from "./components/Console.tsx";
-import { Icon } from "./components/Icon.tsx";
+import { ConfigMenu } from "./components/ConfigMenu.tsx";
 import { Inspector, type Tab as InspectorTab } from "./components/Inspector.tsx";
 import { Launcher } from "./components/Launcher.tsx";
 import { EStopButton, HaltBanner } from "./components/EStop.tsx";
@@ -769,20 +769,18 @@ export function App() {
     <div className={status.quad ? "app quad" : "app"}>
       {status.quad ? <QuadGlow /> : null}
       <header className="bar">
-        <span className="brand">
-          <Icon name="icons/spall" size={22} />
-          spall
-        </span>
+        <Launcher />
         <span className={`conn conn-${connection}`} title="SSE connection to /events">
           {CONNECTION_LABEL[connection]}
         </span>
         <RateMeter live={store.items} />
         <span className="spacer" />
         {status.quad ? <QuadChip quad={status.quad} /> : null}
-        <AlertsButton />
-        <EStopButton estop={status.estop} available={status.replay} onEngage={() => void stopAgents()} onClear={() => void clearStop()} />
-        <ThemePicker theme={theme} setTheme={setTheme} />
-        <Launcher />
+        <ConfigMenu>
+          <AlertsButton />
+          <EStopButton estop={status.estop} available={status.replay} onEngage={() => void stopAgents()} onClear={() => void clearStop()} />
+          <ThemePicker theme={theme} setTheme={setTheme} />
+        </ConfigMenu>
       </header>
       {status.estop && <HaltBanner estop={status.estop} />}
       {quadCard ? <QuadCard card={quadCard} onClose={() => setQuadClosed(quadSeen)} /> : null}

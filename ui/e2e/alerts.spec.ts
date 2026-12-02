@@ -37,6 +37,7 @@ test("alerts: off by default, on with the browser's permission, content-free on 
   });
   await page.route(/\/api\/exchanges\?/, (r) => r.fulfill({ json: [] }));
   await page.goto("/#traffic");
+  await page.getByRole("button", { name: "Settings" }).click();
   const toggle = page.getByRole("button", { name: "Desktop alerts" });
   await expect(toggle).toHaveText("alerts off");
   await toggle.click();

@@ -35,6 +35,7 @@ function estopApi(page: Page, initial: { since: string; by: string; reason: stri
 test("one press stops every agent task; the banner says so; two presses clear it", async ({ page }) => {
   const api = estopApi(page);
   await page.goto("/#traffic");
+  await page.getByRole("button", { name: "Settings" }).click();
   const button = page.locator("header.bar .estop");
   await expect(button).toHaveText("STOP AGENTS");
   await expect(page.locator(".halt-banner")).toHaveCount(0);
@@ -61,10 +62,12 @@ test("Shift+Esc engages it from anywhere, even while typing, and never clears it
   await page.goto("/#traffic");
   await page.getByLabel("Filter", { exact: true }).click();
   await page.keyboard.type("host:example");
+  // The e-stop button now lives in the settings menu; the engaged state shows
+  // app-wide via the halt banner, which Shift+Esc raises from anywhere.
   await page.keyboard.press("Shift+Escape");
-  await expect(page.locator("header.bar .estop")).toHaveText("AGENTS STOPPED");
+  await expect(page.locator(".halt-banner")).toContainText("ALL AGENT TASKS HALTED");
   await page.keyboard.press("Shift+Escape");
-  await expect(page.locator("header.bar .estop")).toHaveText("AGENTS STOPPED");
+  await expect(page.locator(".halt-banner")).toContainText("ALL AGENT TASKS HALTED");
   expect(api.calls).toEqual(["engage:", "engage:"]);
   await page.locator(".tablewrap").click({ position: { x: 5, y: 5 } });
   await page.keyboard.press("?");
