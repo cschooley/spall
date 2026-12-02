@@ -41,6 +41,43 @@ export interface SurfaceListing {
   dropped: number;
 }
 
+/** A node in the path tree (the Map): one path segment. A node with rows is
+ * "real" (an endpoint was seen or documented there); a node with none is
+ * "perceived" — a container spall inferred because it saw children. */
+export interface TreeNode {
+  name: string;
+  path: string;
+  rows: SurfaceRow[];
+  children: TreeNode[];
+}
+
+/** Fold a host's endpoints into a path tree (the children of a synthetic root).
+ * The caller passes one host's rows; nodes are sorted by segment. */
+export function pathTree(rows: readonly SurfaceRow[]): TreeNode {
+  const root: TreeNode = { name: "/", path: "", rows: [], children: [] };
+  for (const r of rows) {
+    const segs = r.template.split("/").filter((s) => s !== "");
+    let node = root;
+    let path = "";
+    for (const seg of segs) {
+      path += "/" + seg;
+      let child = node.children.find((c) => c.name === seg);
+      if (!child) {
+        child = { name: seg, path, rows: [], children: [] };
+        node.children.push(child);
+      }
+      node = child;
+    }
+    node.rows.push(r);
+  }
+  const sort = (n: TreeNode) => {
+    n.children.sort((a, b) => a.name.localeCompare(b.name));
+    n.children.forEach(sort);
+  };
+  sort(root);
+  return root;
+}
+
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});

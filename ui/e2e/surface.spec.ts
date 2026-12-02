@@ -125,3 +125,28 @@ test("mark an endpoint tested for a category, with what you did", async ({ page 
   await expect(pane.locator(".cov-list li.tested .code")).toHaveText("INPV");
   await expect(pane.locator(".cov-list li.tested .detail")).toHaveText("human (marked)");
 });
+
+test("the Map tab shows the path tree: real, documented and inferred nodes (#95)", async ({ page }) => {
+  engagementApi(page);
+  surfaceApi(page);
+  await page.goto("/#surface/map");
+  const map = page.locator(".surf-map");
+  await expect(map).toBeVisible();
+  await expect(map.locator(".map-host h3").first()).toContainText("app.test");
+  // /login was seen with POST and marked tested — a real (clickable) node.
+  const login = map.getByRole("button", { name: /\/login/ });
+  await expect(login).toContainText("POST");
+  await expect(login).toContainText("·ATHN");
+  // /users was never requested directly → a perceived (inferred) container,
+  // with the real /{id} child under it (the ATHZ candidate).
+  await expect(map.locator(".map-node.perceived .seg", { hasText: "/users" }).first()).toBeVisible();
+  await expect(map.getByRole("button", { name: /\/\{id\}/ })).toContainText("●ATHZ");
+  // The documented endpoint is flagged; its template (with a payload) stays text.
+  await expect(map.locator(".map-node.documented")).toHaveCount(1);
+  expect(await page.locator(".surf-map img").count()).toBe(0);
+  expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined();
+  // The tabs switch and deep-link.
+  await page.getByRole("tab", { name: "Endpoints" }).click();
+  await expect(page).toHaveURL(/#surface$/);
+  await expect(page.getByRole("table", { name: "Endpoints" })).toBeVisible();
+})

@@ -9,7 +9,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AgentVerbs } from "./AgentVerbs.tsx";
 import { timeOf } from "../lib/format.ts";
-import { filterRows, loadSurface, mark, markCoverage, totals, type SurfaceListing, type SurfaceRow } from "../lib/surface.ts";
+import { filterRows, loadSurface, mark, markCoverage, pathTree, totals, type SurfaceListing, type SurfaceRow, type TreeNode } from "../lib/surface.ts";
+
+type SurfTab = "endpoints" | "map";
+function surfTabFromHash(): SurfTab {
+  return window.location.hash === "#surface/map" ? "map" : "endpoints";
+}
 
 const CELL_WORD = { found: "found", tested: "tested" } as const;
 
@@ -18,7 +23,13 @@ export function SurfaceView({ available, onOpenExchange }: { available: boolean;
   const [all, setAll] = useState(false);
   const [query, setQuery] = useState("");
   const [sel, setSel] = useState<string | null>(null);
+  const [tab, setTab] = useState<SurfTab>(surfTabFromHash);
   const filterRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const onHash = () => setTab(surfTabFromHash());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
 
   const [nonce, setNonce] = useState(0);
   const reload = useCallback(() => setNonce((n) => n + 1), []);
@@ -92,7 +103,14 @@ export function SurfaceView({ available, onOpenExchange }: { available: boolean;
             out of scope too
           </label>
         </div>
-        {cats.length ? (
+        <div className="tabs surf-tabs" role="tablist" aria-label="Surface views">
+          {(["endpoints", "map"] as const).map((t) => (
+            <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? "on" : undefined} onClick={() => (window.location.hash = t === "endpoints" ? "surface" : "surface/map")}>
+              {t === "endpoints" ? "Endpoints" : "Map"}
+            </button>
+          ))}
+        </div>
+        {tab === "endpoints" && cats.length ? (
           <div className="cov-strip" role="group" aria-label="Untested by category">
             {cats.map((c) => {
               const s = sums[c.code];
@@ -112,7 +130,7 @@ export function SurfaceView({ available, onOpenExchange }: { available: boolean;
           </p>
         ) : null}
         {data === null ? <p className="empty">loading…</p> : null}
-        {listing && shown.length === 0 ? (
+        {tab === "endpoints" && listing && shown.length === 0 ? (
           <p className="empty">
             {listing.rows.length === 0
               ? all
@@ -121,7 +139,7 @@ export function SurfaceView({ available, onOpenExchange }: { available: boolean;
               : "Nothing here matches."}
           </p>
         ) : null}
-        {shown.length ? (
+        {tab === "endpoints" && shown.length ? (
           <div className="surf-table" role="table" aria-label="Endpoints">
             <div className="surf-row head" role="row">
               <span role="columnheader">method</span>
@@ -166,14 +184,93 @@ export function SurfaceView({ available, onOpenExchange }: { available: boolean;
             ))}
           </div>
         ) : null}
-        <p className="note keys">
-          {listing ? `${shown.length} of ${listing.rows.length} endpoints · ` : ""}! found · ✓ tested · · untested · j/k move · / filter
-          {listing?.dropped ? ` · ${listing.dropped} not tracked (limit reached)` : ""}
-        </p>
+        {tab === "endpoints" ? (
+          <p className="note keys">
+            {listing ? `${shown.length} of ${listing.rows.length} endpoints · ` : ""}! found · ✓ tested · · untested · j/k move · / filter
+            {listing?.dropped ? ` · ${listing.dropped} not tracked (limit reached)` : ""}
+          </p>
+        ) : null}
+        {tab === "map" ? <SurfaceMap rows={shown} selKey={sel} onSelect={setSel} /> : null}
       </div>
 
       {current ? <Pane key={current.key} row={current} categories={cats} available={available} onOpenExchange={onOpenExchange} onMarked={reload} /> : null}
     </section>
+  );
+}
+
+/** The site-map tree (the Map tab): the app's paths as discovered. Real nodes
+ * were seen or documented; perceived nodes are containers spall inferred. */
+function SurfaceMap({ rows, selKey, onSelect }: { rows: SurfaceRow[]; selKey: string | null; onSelect(key: string): void }) {
+  const hosts = useMemo(() => {
+    const by = new Map<string, SurfaceRow[]>();
+    for (const r of rows) {
+      const arr = by.get(r.host) ?? [];
+      arr.push(r);
+      by.set(r.host, arr);
+    }
+    return [...by.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([host, rs]) => ({ host, tree: pathTree(rs) }));
+  }, [rows]);
+  if (!rows.length) return <p className="empty">No endpoints to map yet. Browse the app through the proxy to populate it.</p>;
+  return (
+    <div className="surf-map" aria-label="Site map">
+      {hosts.map(({ host, tree }) => (
+        <div key={host} className="map-host">
+          <h3>{host}</h3>
+          <TreeList nodes={tree.children} selKey={selKey} onSelect={onSelect} />
+        </div>
+      ))}
+      <p className="note keys">solid = seen · dashed = documented · dim = inferred (not requested) · ● candidate · · tested</p>
+    </div>
+  );
+}
+
+function TreeList({ nodes, selKey, onSelect }: { nodes: TreeNode[]; selKey: string | null; onSelect(key: string): void }) {
+  return (
+    <ul className="map-tree">
+      {nodes.map((n) => (
+        <TreeItem key={n.path} node={n} selKey={selKey} onSelect={onSelect} />
+      ))}
+    </ul>
+  );
+}
+
+function covMarks(rows: SurfaceRow[]): string[] {
+  const out = new Set<string>();
+  for (const r of rows) {
+    for (const [cat, cell] of Object.entries(r.coverage)) {
+      if (cell.candidates.length) out.add("●" + cat);
+      else if (cell.state === "tested") out.add("·" + cat);
+    }
+  }
+  return [...out].sort();
+}
+
+function TreeItem({ node, selKey, onSelect }: { node: TreeNode; selKey: string | null; onSelect(key: string): void }) {
+  const real = node.rows.length > 0;
+  const methods = [...new Set(node.rows.map((r) => r.method))].sort();
+  const statuses = [...new Set(node.rows.flatMap((r) => r.statuses))].sort((a, b) => a - b);
+  const cov = covMarks(node.rows);
+  const documented = real && node.rows.every((r) => r.documented);
+  const oos = real && node.rows.every((r) => r.scope !== "in");
+  const selected = node.rows.some((r) => r.key === selKey);
+  const seg = "/" + node.name;
+  return (
+    <li className={`map-node${real ? (documented ? " documented" : " real") : " perceived"}${oos ? " oos" : ""}${selected ? " sel" : ""}`}>
+      {real ? (
+        <button type="button" className="node" onClick={() => node.rows[0] && onSelect(node.rows[0].key)} title={`${methods.join(", ")} ${node.path}${documented ? " (documented, not requested)" : ""}`}>
+          <span className="seg">{seg}</span>
+          <span className="m">{methods.join(",")}</span>
+          {statuses.length ? <span className="st">{statuses.join(",")}</span> : null}
+          {cov.length ? <span className="cov">{cov.join(" ")}</span> : null}
+        </button>
+      ) : (
+        <span className="node">
+          <span className="seg">{seg}</span>
+          <span className="note">inferred</span>
+        </span>
+      )}
+      {node.children.length ? <TreeList nodes={node.children} selKey={selKey} onSelect={onSelect} /> : null}
+    </li>
   );
 }
 

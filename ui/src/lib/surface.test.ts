@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { asSurface, filterRows, mark, rowLine, totals, type SurfaceListing } from "./surface.ts";
+import { asSurface, filterRows, mark, pathTree, rowLine, totals, type SurfaceListing, type SurfaceRow } from "./surface.ts";
 
 const RAW = {
   categories: [
@@ -63,3 +63,26 @@ test("totals and marks read without color", () => {
   assert.deepEqual([mark(r.coverage.ATHZ), mark(r.coverage.INPV), mark(undefined)], ["!", "✓", "·"]);
   assert.equal(rowLine(r, categories), "GET    app.test/users/{id}  4× !✓  you,◆T-2");
 });
+
+test("pathTree folds templates; inferred containers are 'perceived' (no rows)", () => {
+  const mk = (template: string, method = "GET"): SurfaceRow => ({
+    key: `h|${method}|${template}`, host: "h", method, template, count: 1, statuses: [200],
+    params: [], firstSeen: "", lastSeen: "", example: null, byYou: 0, tasks: [], documented: false,
+    scope: "in", coverage: {},
+  });
+  const t = pathTree([mk("/ftp"), mk("/ftp/a.md"), mk("/.git/HEAD"), mk("/api/Users"), mk("/api/Users", "POST")]);
+  // /.git was never requested directly: a perceived container with a real child.
+  const git = t.children.find((c) => c.name === ".git")!;
+  assert.equal(git.rows.length, 0);
+  assert.equal(git.children[0]!.name, "HEAD");
+  assert.equal(git.children[0]!.rows.length, 1);
+  // Both methods at /api/Users fold into one node.
+  const users = t.children.find((c) => c.name === "api")!.children.find((c) => c.name === "Users")!;
+  assert.deepEqual(users.rows.map((r) => r.method).sort(), ["GET", "POST"]);
+  // /ftp is both real (seen directly) and a container.
+  const ftp = t.children.find((c) => c.name === "ftp")!;
+  assert.equal(ftp.rows.length, 1);
+  assert.equal(ftp.children[0]!.name, "a.md");
+  // Children are sorted.
+  assert.deepEqual(t.children.map((c) => c.name), [".git", "api", "ftp"]);
+})
