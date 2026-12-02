@@ -200,6 +200,17 @@ export function SurfaceView({ available, onOpenExchange }: { available: boolean;
 
 /** The site-map tree (the Map tab): the app's paths as discovered. Real nodes
  * were seen or documented; perceived nodes are containers spall inferred. */
+/** Paths of every node that has children, so "collapse all" can name them. */
+function branchPaths(nodes: readonly TreeNode[], into: string[] = []): string[] {
+  for (const n of nodes) {
+    if (n.children.length) {
+      into.push(n.path);
+      branchPaths(n.children, into);
+    }
+  }
+  return into;
+}
+
 function SurfaceMap({ rows, selKey, onSelect }: { rows: SurfaceRow[]; selKey: string | null; onSelect(key: string): void }) {
   const hosts = useMemo(() => {
     const by = new Map<string, SurfaceRow[]>();
@@ -210,13 +221,27 @@ function SurfaceMap({ rows, selKey, onSelect }: { rows: SurfaceRow[]; selKey: st
     }
     return [...by.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([host, rs]) => ({ host, tree: pathTree(rs) }));
   }, [rows]);
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const toggle = useCallback((path: string) => {
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(path)) next.delete(path);
+      else next.add(path);
+      return next;
+    });
+  }, []);
+  const branches = useMemo(() => branchPaths(hosts.flatMap((h) => h.tree.children)), [hosts]);
   if (!rows.length) return <p className="empty">No endpoints to map yet. Browse the app through the proxy to populate it.</p>;
   return (
     <div className="surf-map" aria-label="Site map">
+      <div className="map-controls">
+        <button type="button" onClick={() => setCollapsed(new Set())}>expand all</button>
+        <button type="button" onClick={() => setCollapsed(new Set(branches))}>collapse all</button>
+      </div>
       {hosts.map(({ host, tree }) => (
         <div key={host} className="map-host">
           <h3>{host}</h3>
-          <TreeList nodes={tree.children} selKey={selKey} onSelect={onSelect} />
+          <TreeList nodes={tree.children} selKey={selKey} onSelect={onSelect} collapsed={collapsed} onToggle={toggle} />
         </div>
       ))}
       <p className="note keys">solid = seen · dashed = documented · dim = inferred (not requested) · ● candidate · · tested</p>
@@ -224,11 +249,11 @@ function SurfaceMap({ rows, selKey, onSelect }: { rows: SurfaceRow[]; selKey: st
   );
 }
 
-function TreeList({ nodes, selKey, onSelect }: { nodes: TreeNode[]; selKey: string | null; onSelect(key: string): void }) {
+function TreeList({ nodes, selKey, onSelect, collapsed, onToggle }: { nodes: TreeNode[]; selKey: string | null; onSelect(key: string): void; collapsed: ReadonlySet<string>; onToggle(path: string): void }) {
   return (
     <ul className="map-tree">
       {nodes.map((n) => (
-        <TreeItem key={n.path} node={n} selKey={selKey} onSelect={onSelect} />
+        <TreeItem key={n.path} node={n} selKey={selKey} onSelect={onSelect} collapsed={collapsed} onToggle={onToggle} />
       ))}
     </ul>
   );
@@ -245,7 +270,7 @@ function covMarks(rows: SurfaceRow[]): string[] {
   return [...out].sort();
 }
 
-function TreeItem({ node, selKey, onSelect }: { node: TreeNode; selKey: string | null; onSelect(key: string): void }) {
+function TreeItem({ node, selKey, onSelect, collapsed, onToggle }: { node: TreeNode; selKey: string | null; onSelect(key: string): void; collapsed: ReadonlySet<string>; onToggle(path: string): void }) {
   const real = node.rows.length > 0;
   const methods = [...new Set(node.rows.map((r) => r.method))].sort();
   const statuses = [...new Set(node.rows.flatMap((r) => r.statuses))].sort((a, b) => a - b);
@@ -254,22 +279,34 @@ function TreeItem({ node, selKey, onSelect }: { node: TreeNode; selKey: string |
   const oos = real && node.rows.every((r) => r.scope !== "in");
   const selected = node.rows.some((r) => r.key === selKey);
   const seg = "/" + node.name;
+  const hasKids = node.children.length > 0;
+  const open = hasKids && !collapsed.has(node.path);
+  const kids = hasKids ? ` (${node.children.length})` : "";
   return (
     <li className={`map-node${real ? (documented ? " documented" : " real") : " perceived"}${oos ? " oos" : ""}${selected ? " sel" : ""}`}>
-      {real ? (
-        <button type="button" className="node" onClick={() => node.rows[0] && onSelect(node.rows[0].key)} title={`${methods.join(", ")} ${node.path}${documented ? " (documented, not requested)" : ""}`}>
-          <span className="seg">{seg}</span>
-          <span className="m">{methods.join(",")}</span>
-          {statuses.length ? <span className="st">{statuses.join(",")}</span> : null}
-          {cov.length ? <span className="cov">{cov.join(" ")}</span> : null}
-        </button>
-      ) : (
-        <span className="node">
-          <span className="seg">{seg}</span>
-          <span className="note">inferred</span>
-        </span>
-      )}
-      {node.children.length ? <TreeList nodes={node.children} selKey={selKey} onSelect={onSelect} /> : null}
+      <div className="map-row">
+        {hasKids ? (
+          <button type="button" className="map-toggle" aria-expanded={open} aria-label={`${open ? "Collapse" : "Expand"} ${node.path}`} onClick={() => onToggle(node.path)}>
+            {open ? "▾" : "▸"}
+          </button>
+        ) : (
+          <span className="map-gutter" aria-hidden="true" />
+        )}
+        {real ? (
+          <button type="button" className="node" onClick={() => node.rows[0] && onSelect(node.rows[0].key)} title={`${methods.join(", ")} ${node.path}${documented ? " (documented, not requested)" : ""}`}>
+            <span className="seg">{seg}</span>
+            <span className="m">{methods.join(",")}</span>
+            {statuses.length ? <span className="st">{statuses.join(",")}</span> : null}
+            {cov.length ? <span className="cov">{cov.join(" ")}</span> : null}
+          </button>
+        ) : (
+          <span className="node">
+            <span className="seg">{seg}</span>
+            <span className="note">inferred{!open && hasKids ? kids : ""}</span>
+          </span>
+        )}
+      </div>
+      {open ? <TreeList nodes={node.children} selKey={selKey} onSelect={onSelect} collapsed={collapsed} onToggle={onToggle} /> : null}
     </li>
   );
 }

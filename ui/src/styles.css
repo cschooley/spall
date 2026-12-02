@@ -860,19 +860,26 @@ main.tasks-main { display: block; min-height: 0; overflow: hidden; }
 .surf-map .map-host h3 { margin: var(--vg-space-3) 0 var(--vg-space-2); font: 600 var(--vg-text-sm) var(--vg-font-mono); color: var(--vg-accent-rust); }
 .map-tree { list-style: none; margin: 0; padding-left: var(--vg-space-4); border-left: 1px solid var(--vg-border-subtle); }
 .surf-map > .map-host > .map-tree { padding-left: 0; border-left: 0; }
-.map-node > .node { display: inline-flex; align-items: baseline; gap: var(--vg-space-3); width: 100%; padding: 1px var(--vg-space-2); border: 0; background: none; text-align: left; font: var(--vg-text-xs) var(--vg-font-mono); color: var(--vg-text-secondary); border-radius: var(--vg-radius-sm); }
-.map-node > button.node { cursor: pointer; }
-.map-node.real > .node .seg, .map-node.documented > .node .seg { color: var(--vg-text-primary); }
-.map-node.documented > .node .seg { border-bottom: 1px dashed var(--vg-border-strong); }
-.map-node.perceived > .node { color: var(--vg-text-tertiary); }
-.map-node.perceived > .node .note { font-style: italic; }
-.map-node.oos > .node .seg { color: var(--vg-text-tertiary); text-decoration: line-through; }
-.map-node > button.node:hover { background: var(--vg-bg-surface); }
-.map-node.sel > .node { background: var(--vg-bg-raised); box-shadow: inset 2px 0 0 var(--vg-accent-rust); }
-.map-node > .node .m { color: var(--vg-accent-rust); font-weight: 600; }
-.map-node > .node .st { color: var(--vg-text-tertiary); }
-.map-node > .node .cov { color: var(--vg-accent-verdigris); margin-left: auto; white-space: nowrap; }
-.map-node > .node .note { color: var(--vg-text-tertiary); }
+.map-row { display: flex; align-items: baseline; gap: var(--vg-space-1); }
+.map-toggle, .map-gutter { flex: 0 0 auto; width: 1.25em; padding: 0; border: 0; background: none; text-align: center; font: var(--vg-text-xs) var(--vg-font-mono); color: var(--vg-text-tertiary); line-height: 1; }
+button.map-toggle { cursor: pointer; }
+button.map-toggle:hover { color: var(--vg-accent-rust); }
+.map-node > .map-row > .node { display: inline-flex; align-items: baseline; gap: var(--vg-space-3); flex: 1 1 auto; min-width: 0; padding: 1px var(--vg-space-2); border: 0; background: none; text-align: left; font: var(--vg-text-xs) var(--vg-font-mono); color: var(--vg-text-secondary); border-radius: var(--vg-radius-sm); }
+.map-node > .map-row > button.node { cursor: pointer; }
+.map-node.real > .map-row > .node .seg, .map-node.documented > .map-row > .node .seg { color: var(--vg-text-primary); }
+.map-node.documented > .map-row > .node .seg { border-bottom: 1px dashed var(--vg-border-strong); }
+.map-node.perceived > .map-row > .node { color: var(--vg-text-tertiary); }
+.map-node.perceived > .map-row > .node .note { font-style: italic; }
+.map-node.oos > .map-row > .node .seg { color: var(--vg-text-tertiary); text-decoration: line-through; }
+.map-node > .map-row > button.node:hover { background: var(--vg-bg-surface); }
+.map-node.sel > .map-row > .node { background: var(--vg-bg-raised); box-shadow: inset 2px 0 0 var(--vg-accent-rust); }
+.map-node > .map-row > .node .m { color: var(--vg-accent-rust); font-weight: 600; }
+.map-node > .map-row > .node .st { color: var(--vg-text-tertiary); }
+.map-node > .map-row > .node .cov { color: var(--vg-accent-verdigris); margin-left: auto; white-space: nowrap; }
+.map-node > .map-row > .node .note { color: var(--vg-text-tertiary); }
+.map-controls { display: flex; gap: var(--vg-space-3); margin-bottom: var(--vg-space-2); }
+.map-controls button { padding: 0 var(--vg-space-2); border: 0; background: none; cursor: pointer; font: var(--vg-text-xs) var(--vg-font-mono); color: var(--vg-text-tertiary); border-radius: var(--vg-radius-sm); }
+.map-controls button:hover { color: var(--vg-accent-rust); }
 .surf-row {
   display: grid; grid-template-columns: 7ch minmax(0, 1fr) 6ch minmax(6ch, 14ch) max-content; gap: var(--vg-space-3); align-items: baseline;
   width: 100%; height: auto; padding: var(--vg-space-1) var(--vg-space-5); border: 0; border-bottom: 1px solid var(--vg-bg-surface); border-radius: 0;

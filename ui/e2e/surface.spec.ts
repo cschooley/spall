@@ -150,3 +150,25 @@ test("the Map tab shows the path tree: real, documented and inferred nodes (#95)
   await expect(page).toHaveURL(/#surface$/);
   await expect(page.getByRole("table", { name: "Endpoints" })).toBeVisible();
 })
+
+test("the Map tab collapses and expands branches", async ({ page }) => {
+  engagementApi(page);
+  surfaceApi(page);
+  await page.goto("/#surface/map");
+  const map = page.locator(".surf-map");
+  const child = map.getByRole("button", { name: /\/\{id\}/ });
+  await expect(child).toBeVisible();
+  // The /users container is collapsible; collapsing it hides its /{id} child
+  // and shows the hidden-child count.
+  const users = map.locator(".map-node.perceived", { hasText: "/users" }).first();
+  await users.getByRole("button", { name: /Collapse \/users/ }).click();
+  await expect(child).toBeHidden();
+  await expect(users.locator(".note")).toContainText("(1)");
+  await users.getByRole("button", { name: /Expand \/users/ }).click();
+  await expect(child).toBeVisible();
+  // Collapse all / expand all drive every branch at once.
+  await map.getByRole("button", { name: "collapse all" }).click();
+  await expect(child).toBeHidden();
+  await map.getByRole("button", { name: "expand all" }).click();
+  await expect(child).toBeVisible();
+})
