@@ -32,8 +32,8 @@ test("the Out-of-band panel lists hits as text and mints payloads; hidden withou
   engagementApi(page);
   const carrier = token();
   append(entry({ id: "s-4", host: "interactsh", url: `http://interactsh/${carrier}` }));
-  await page.goto("/#engagement");
-  await expect(page.getByRole("region", { name: "Checks" })).toBeVisible();
+  await page.goto("/#engagement/oast");
+  await expect(page.getByRole("tablist", { name: "Engagement sections" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Out-of-band" })).toHaveCount(0);
 
   const api = oobApi(page);
@@ -87,7 +87,7 @@ test("when the clipboard refuses, the payload is shown selected to copy by hand 
     Object.defineProperty(navigator, "clipboard", { value: { writeText: () => Promise.reject(new Error("denied")) } });
     document.execCommand = () => false;
   });
-  await page.goto("/#engagement");
+  await page.goto("/#engagement/oast");
   const payloads = page.getByRole("list", { name: "Out-of-band payloads" });
   await payloads.getByRole("button", { name: "Copy the lab URL of abc" }).click();
   const field = payloads.getByRole("textbox", { name: /the clipboard refused/ });

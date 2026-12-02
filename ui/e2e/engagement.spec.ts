@@ -37,7 +37,7 @@ test("1 opens the Engagement view and 2 goes back; the rail marks the current vi
 
 test("details, scope and rules edit through the API and persist across a reload", async ({ page }) => {
   const api = engagementApi(page);
-  await page.goto("/#engagement");
+  await page.goto("/#engagement/scope");
   const details = page.getByRole("region", { name: "Engagement details" });
   await details.getByRole("button", { name: "edit" }).click();
   await details.getByLabel("Name").fill("ACME Q4 retest");
@@ -153,7 +153,7 @@ test("hostile engagement, scope and rule strings render as text", async ({ page 
       refuse_destructive_looking: false,
     },
   });
-  await page.goto("/#engagement");
+  await page.goto("/#engagement/scope");
   await expect(page.getByRole("heading", { name: `ACME ${p}` })).toBeVisible();
   await expect(page.locator(".eng-head .meta")).toContainText(p);
   await expect(page.getByRole("list", { name: "In scope" })).toContainText(`${p}.test${p}`);
@@ -207,7 +207,8 @@ test("paste a scope list: the server previews every line, one click applies (#38
   expect(await rows.nth(0).locator("td.notes").evaluate((td) => getComputedStyle(td).whiteSpace)).toBe("normal");
   await panel.getByRole("button", { name: "apply 2" }).click();
   await expect(panel).toHaveCount(0);
-  await expect(page).toHaveURL(/#engagement$/);
+  // Closing the paste panel keeps you on the Scope tab, not back to Status.
+  await expect(page).toHaveURL(/#engagement\/scope$/);
   await expect(page.getByRole("list", { name: "In scope" })).toContainText("www.acme.test");
   await expect(page.getByRole("list", { name: "Excluded" })).toContainText("pay.acme.test");
   expect(api.calls.at(-1)).toEqual({ method: "POST", path: "/api/scope", body: { op: "apply", add: ["www.acme.test"], exclude: ["pay.acme.test"] } });
@@ -246,7 +247,7 @@ test("hosts from traffic: rows show their scope state, scope: filters, the Engag
   await expect(page.locator("tr.row")).toHaveCount(1);
   await expect(page.locator("tr.row")).toContainText(`www.tracker-${t}.com`);
 
-  await page.goto("/#engagement");
+  await page.goto("/#engagement/scope");
   const panel = page.getByRole("region", { name: "Hosts from traffic" });
   const undecided = panel.getByRole("list", { name: "Undecided hosts" });
   await expect(undecided.locator("li")).toHaveCount(2);
@@ -361,7 +362,7 @@ test("too-wide scope entries are refused until you say so; the override is expli
       },
     }),
   );
-  await page.goto("/#engagement");
+  await page.goto("/#engagement/scope");
   const input = page.getByLabel("Scope entry");
   await input.fill("10.0.0.0/8");
   await input.press("Enter");
@@ -383,7 +384,7 @@ test("too-wide scope entries are refused until you say so; the override is expli
 test("the never-test list: add, the offered .gov and .mil, an exemption for this engagement, remove (#84)", async ({ page }) => {
   const api = engagementApi(page);
   const p = `<img src=x onerror="window.__pwned=1">`;
-  await page.goto("/#engagement");
+  await page.goto("/#engagement/scope");
   const panel = page.getByRole("region", { name: "Never tested" });
   await expect(panel).toContainText("Empty.");
   await panel.getByLabel("Never-test entry").fill("mycompany.example");
@@ -438,7 +439,7 @@ test("checks for sweep: built in and imported, and sweep from the console says i
         : { check: "admin-interfaces", rule: "WSTG-CONF-05", title: "Admin", base: "https://acme.test", method: "GET", planned: 3, cost: "3 GET requests (one is the soft-404 baseline)" },
     });
   });
-  await page.goto("/#engagement");
+  await page.goto("/#engagement/scope");
   const panel = page.getByRole("region", { name: "Checks" });
   await expect(panel.getByRole("list", { name: "Checks list" })).toContainText("admin-interfacesWSTG-CONF-05 · 2 GET paths · built in");
   await expect(panel.getByRole("button", { name: "Remove check admin-interfaces" })).toHaveCount(0);
@@ -459,4 +460,31 @@ test("checks for sweep: built in and imported, and sweep from the console says i
   await input.press("Enter");
   await expect(log).toContainText("hit /admin  401  14 B  open s-2 · flag s-2 --rule WSTG-CONF-05");
   expect(sweeps).toEqual([{ base: "https://acme.test", check: "admin-interfaces" }, { base: "https://acme.test", check: "admin-interfaces", yes: true }]);
+});
+
+test("the Engagement view is tabbed by phase: Status is default, tabs deep-link", async ({ page }) => {
+  engagementApi(page);
+  await page.goto("/#engagement");
+  const tabs = page.getByRole("tablist", { name: "Engagement sections" });
+  await expect(tabs).toBeVisible();
+  // Status is the default; the Scope panel isn't rendered here.
+  await expect(tabs.getByRole("tab", { name: "Status" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("region", { name: "Scope" })).toHaveCount(0);
+
+  // Each tab deep-links and shows its own panels.
+  await tabs.getByRole("tab", { name: "Scope & rules" }).click();
+  await expect(page).toHaveURL(/#engagement\/scope$/);
+  await expect(page.getByRole("region", { name: "Scope" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Rules of engagement" })).toBeVisible();
+
+  await tabs.getByRole("tab", { name: "OAST" }).click();
+  await expect(page).toHaveURL(/#engagement\/oast$/);
+
+  await tabs.getByRole("tab", { name: "Setup" }).click();
+  await expect(page).toHaveURL(/#engagement\/setup$/);
+  await expect(page.getByRole("region", { name: "Set up a browser" })).toBeVisible();
+
+  await tabs.getByRole("tab", { name: "Status" }).click();
+  await expect(page).toHaveURL(/#engagement$/);
+  await expect(page.getByRole("region", { name: "Scope" })).toHaveCount(0);
 });

@@ -445,6 +445,12 @@ main.eng-main { display: block; overflow: auto; background: var(--vg-bg-base); }
 .chip.testing.allowed { color: var(--vg-accent-verdigris); border-color: var(--vg-accent-verdigris); }
 .chip.testing.closed { color: var(--vg-accent-rust); border-color: var(--vg-accent-rust); }
 .eng-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: var(--vg-space-6); align-items: start; }
+/* The view is tabbed by workflow phase, not one long page. The Status tab
+   carries a count badge that pulses when an approval is waiting. */
+.eng .eng-tabs { padding: 0; margin-bottom: var(--vg-space-5); }
+.eng .eng-tabs button { cursor: pointer; }
+.eng-tabs .count.urgent { background: var(--vg-accent-rust); color: var(--vg-bg-base); animation: cue-pulse var(--vg-motion-pulse) var(--vg-easing) infinite; }
+@media (prefers-reduced-motion: reduce) { .eng-tabs .count.urgent { animation: none; } }
 .eng .sect h3 { font: 500 var(--vg-text-xs) var(--vg-font-sans); color: var(--vg-text-secondary); letter-spacing: .08em; text-transform: uppercase; margin-bottom: var(--vg-space-3); display: flex; gap: var(--vg-space-3); align-items: center; }
 .eng .sect h3 .sect-actions { margin-left: auto; text-transform: none; letter-spacing: 0; }
 .eng .sect h4 { margin: var(--vg-space-4) 0 var(--vg-space-2); color: var(--vg-text-tertiary); font: var(--vg-text-xs) var(--vg-font-sans); letter-spacing: .06em; text-transform: uppercase; }

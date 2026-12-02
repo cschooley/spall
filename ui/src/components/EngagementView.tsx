@@ -31,6 +31,24 @@ async function send(path: string, method: string, body: unknown): Promise<Result
   return typeof res === "string" ? res : null;
 }
 
+// The view is grouped into tabs by workflow phase, not one long page (#71
+// ergonomics). The existing action hashes fold into their tab: the scope
+// paste/import panels and CA setup land on Scope and Setup.
+type EngTab = "status" | "scope" | "setup" | "oast";
+const ENG_TABS: { id: EngTab; label: string }[] = [
+  { id: "status", label: "Status" },
+  { id: "scope", label: "Scope & rules" },
+  { id: "setup", label: "Setup" },
+  { id: "oast", label: "OAST" },
+];
+function engTabFromHash(): EngTab {
+  const h = window.location.hash;
+  if (h === "#engagement/scope" || h === "#engagement/paste" || h === "#engagement/import") return "scope";
+  if (h === "#engagement/setup" || h === "#engagement/ca") return "setup";
+  if (h === "#engagement/oast") return "oast";
+  return "status";
+}
+
 export function EngagementView({
   available,
   hosts,
@@ -54,6 +72,12 @@ export function EngagementView({
   onChanged(): void;
 }) {
   const st = useEngagement(available);
+  const [tab, setTab] = useState<EngTab>(engTabFromHash);
+  useEffect(() => {
+    const onHash = () => setTab(engTabFromHash());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
   const done = () => {
     st.refresh();
     onChanged();
@@ -69,20 +93,49 @@ export function EngagementView({
     return <div className="eng">{st.loading ? <p className="empty">loading…</p> : <p className="error" role="alert">{st.error}</p>}</div>;
   }
   const e = st.engagement;
+  const attention = (waitingApproval ?? 0) + (toTriage ?? 0);
   return (
     <div className="eng">
       <Header e={e} today={st.today} list={st.list} onChanged={done} />
-      <div className="eng-grid">
-        <Details e={e} onChanged={done} />
-        <ScopePanel e={e} onChanged={done} />
-        <NeverPanel key={e.id} onChanged={done} />
-        <ChecksPanel key={`checks-${e.id}`} onChanged={done} />
-        <OobPanel key={`oob-${e.id}`} onOpenExchange={onOpenExchange} />
-        <HostsPanel listing={hosts} onChanged={done} />
-        <RulesPanel e={e} onChanged={done} />
-        <Waiting toTriage={toTriage} waitingApproval={waitingApproval} onChanged={onChanged} />
-        <SetupSection proxy={proxy} latestHttps={latestHttps} />
+      <div className="tabs eng-tabs" role="tablist" aria-label="Engagement sections">
+        {ENG_TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            className={tab === t.id ? "on" : undefined}
+            onClick={() => {
+              window.location.hash = t.id === "status" ? "engagement" : `engagement/${t.id}`;
+            }}
+          >
+            {t.label}
+            {t.id === "status" && attention > 0 ? <span className={`count${(waitingApproval ?? 0) > 0 ? " urgent" : ""}`}>{attention}</span> : null}
+          </button>
+        ))}
       </div>
+      {tab === "status" ? (
+        <div className="eng-grid">
+          <Waiting toTriage={toTriage} waitingApproval={waitingApproval} onChanged={onChanged} />
+        </div>
+      ) : tab === "scope" ? (
+        <div className="eng-grid">
+          <Details e={e} onChanged={done} />
+          <ScopePanel e={e} onChanged={done} />
+          <HostsPanel listing={hosts} onChanged={done} />
+          <NeverPanel key={e.id} onChanged={done} />
+          <RulesPanel e={e} onChanged={done} />
+          <ChecksPanel key={`checks-${e.id}`} onChanged={done} />
+        </div>
+      ) : tab === "setup" ? (
+        <div className="eng-grid">
+          <SetupSection proxy={proxy} latestHttps={latestHttps} />
+        </div>
+      ) : (
+        <div className="eng-grid">
+          <OobPanel key={`oob-${e.id}`} onOpenExchange={onOpenExchange} />
+        </div>
+      )}
     </div>
   );
 }
@@ -562,7 +615,7 @@ function ScopePanel({ e, onChanged }: { e: EngagementInfo; onChanged(): void }) 
   }, []);
   const closePanel = () => {
     setPanel(null);
-    if (panelOf()) window.history.replaceState(null, "", "#engagement");
+    if (panelOf()) window.history.replaceState(null, "", "#engagement/scope");
   };
   const forgetSpec = async (i: number) => {
     const r = await send("/api/engagement", "PATCH", { api_specs: e.apiSpecs.filter((_, j) => j !== i) });
