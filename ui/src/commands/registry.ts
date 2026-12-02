@@ -68,6 +68,10 @@ export interface Ctx {
   exportFindings(unredacted: boolean): Promise<{ ok: boolean; text: string }>;
   /** Halt a task for good (#61); what happened. */
   haltTask(id: string, reason: string): Promise<{ ok: boolean; text: string }>;
+  /** Approve a task's current ask (#56): a draft starts; a paused request is sent once, or `forTask` widens its constraints. */
+  approveTask(id: string, forTask: boolean): Promise<{ ok: boolean; text: string }>;
+  /** Deny the request a task paused on (#56); it resumes with the reason. */
+  denyTask(id: string, reason: string): Promise<{ ok: boolean; text: string }>;
   /** A task's details as console lines, or every task's one-liner with no id (#54); or why not. */
   task(id?: string): Promise<string[] | string>;
   /** OOB callbacks (#1): the state, or why not. */
@@ -748,6 +752,31 @@ const IMPLS: readonly Impl[] = [
       if (!id || !/^T-\d{1,9}$/.test(id)) return ctx.out("usage: halt <T-n> [reason]", "warn");
       const r = await ctx.haltTask(id, rest.slice(id.length).trim());
       ctx.out(r.text, r.ok ? "stop" : "warn");
+    },
+  },
+  {
+    name: "approve",
+    group: "app",
+    palette: { label: "Approve a task…", hint: "approve <T-n> [--task]", needsArgs: true },
+    run: async (args, ctx) => {
+      const [id] = args;
+      if (!id || !/^T-\d{1,9}$/.test(id)) return ctx.out("usage: approve <T-n> [--task]", "warn");
+      const forTask = args.slice(1).some((a) => a === "--task" || a === "task");
+      const r = await ctx.approveTask(id, forTask);
+      ctx.out(r.text, r.ok ? "sys" : "warn");
+    },
+  },
+  {
+    name: "deny",
+    group: "app",
+    palette: { label: "Deny a task's request…", hint: "deny <T-n> <reason>", needsArgs: true },
+    run: async (args, ctx, rest) => {
+      const [id] = args;
+      if (!id || !/^T-\d{1,9}$/.test(id)) return ctx.out("usage: deny <T-n> <reason>", "warn");
+      const reason = rest.slice(id.length).trim();
+      if (!reason) return ctx.out("deny needs a reason, so the agent can try another way", "warn");
+      const r = await ctx.denyTask(id, reason);
+      ctx.out(r.text, r.ok ? "sys" : "warn");
     },
   },
   {

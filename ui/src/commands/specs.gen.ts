@@ -887,6 +887,59 @@ export const SPECS = [
     "args": {
       "additionalProperties": false,
       "properties": {
+        "id": {
+          "description": "the task, like T-3",
+          "type": "string"
+        },
+        "task": {
+          "description": "widen the task's constraints to cover the paused request (never past the RoE), not just this once",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "desc": "approve a task's current ask: a draft starts; a request it paused on is sent once (--task widens the task's constraints to cover it, never past the RoE)",
+    "hidden": false,
+    "mcp": false,
+    "name": "approve",
+    "risk": "record",
+    "ui": true,
+    "usage": "approve <T-n> [--task]"
+  },
+  {
+    "args": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "the task, like T-3",
+          "type": "string"
+        },
+        "reason": {
+          "description": "why, so the agent can try another way",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "desc": "refuse the request a task paused on; it resumes with the reason, which the agent reads and may try another way",
+    "hidden": false,
+    "mcp": false,
+    "name": "deny",
+    "risk": "record",
+    "ui": true,
+    "usage": "deny <T-n> <reason>"
+  },
+  {
+    "args": {
+      "additionalProperties": false,
+      "properties": {
         "evidence": {
           "description": "more exchanges (replays) backing it: ones this task sent or read",
           "items": {

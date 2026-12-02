@@ -60,6 +60,8 @@ function fakeCtx(over: Partial<Ctx> = {}) {
     openSetup: () => void calls.push("setup"),
     promote: async (id, undo) => (calls.push(`promote:${id}${undo ? ":undo" : ""}`), id === "c-1" ? { ...asCandidate(RAW)!, id, promoted: undo ? null : "now" } : `no candidate ${id}`),
     haltTask: async (id, reason) => (calls.push(`halt:${id}:${reason}`), id === "T-1" ? { ok: true, text: "T-1 halted" } : { ok: false, text: "no such task" }),
+    approveTask: async (id, forTask) => (calls.push(`approve:${id}:${forTask ? "task" : "once"}`), id === "T-1" ? { ok: true, text: "T-1 approved" } : { ok: false, text: "no such task" }),
+    denyTask: async (id, reason) => (calls.push(`deny:${id}:${reason}`), id === "T-1" ? { ok: true, text: "T-1 denied" } : { ok: false, text: "no such task" }),
     task: async (id) => (calls.push(`task:${id ?? ""}`), id === "T-9" ? "no such task" : [`${id ?? "all"} line`]),
     estop: async (a, reason) => (calls.push(`estop:${a}:${reason ?? ""}`), { ok: true, text: a === "clear" ? "cleared" : "engaged" }),
     exportFindings: async (u) => (calls.push(`export:${u}`), u ? { ok: false, text: "an unredacted export needs spall started with --allow-unredacted-export" } : { ok: true, text: "exported spall-x.sarif (redacted)" }),
@@ -120,6 +122,25 @@ test("verbs draft from the console: an exchange verb on the selected one, a cand
   await execute("test_for e1 NOPE", bad.ctx);
   assert.equal(bad.calls.filter((c) => c.startsWith("verb:")).length, 0);
   assert.ok(bad.lines.filter(([, k]) => k === "warn").length >= 2);
+});
+
+test("approve and deny a task from the console; bad forms warn (#56)", async () => {
+  const { ctx, calls, lines } = fakeCtx();
+  await execute("approve T-1", ctx);
+  await execute("approve T-1 --task", ctx);
+  await execute("deny T-1 try without the admin cookie", ctx);
+  assert.deepEqual(calls.filter((c) => c.startsWith("approve:") || c.startsWith("deny:")), [
+    "approve:T-1:once",
+    "approve:T-1:task",
+    "deny:T-1:try without the admin cookie",
+  ]);
+  assert.ok(lines.some(([t, k]) => k === "sys" && t === "T-1 approved"));
+  assert.ok(lines.some(([t, k]) => k === "sys" && t === "T-1 denied"));
+  // A missing or malformed id, and a reasonless deny, are refused before any call.
+  const bad = fakeCtx();
+  for (const l of ["approve", "approve nope", "deny", "deny T-1"]) await execute(l, bad.ctx);
+  assert.equal(bad.calls.filter((c) => c.startsWith("approve:") || c.startsWith("deny:")).length, 0);
+  assert.ok(bad.lines.filter(([, k]) => k === "warn").length >= 4);
 });
 
 test("quad: default, seconds, stop; anything else is usage (#66)", async () => {
@@ -383,6 +404,8 @@ test("every command has a risk class; replay sends traffic and scope changes pol
       ["promote", "export"],
       ["export", "export"],
       ["halt", "record"],
+      ["approve", "record"],
+      ["deny", "record"],
       ["why", "record"],
       ["explain", "record"],
       ["map_auth", "record"],

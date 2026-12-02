@@ -739,6 +739,48 @@ pub static COMMANDS: &[Command] = &[
         },
     },
     Command {
+        name: "approve",
+        usage: "approve <T-n> [--task]",
+        desc: "approve a task's current ask: a draft starts; a request it paused on is sent once (--task widens the task's constraints to cover it, never past the RoE)",
+        // A human's call. An agent never approves a pause, its own or
+        // another's: the tester decides (#56).
+        risk: Risk::Record,
+        mcp: false,
+        hidden: false,
+        ui: true,
+        args: || {
+            obj(
+                &[
+                    ("id", text("the task, like T-3")),
+                    (
+                        "task",
+                        flag("widen the task's constraints to cover the paused request (never past the RoE), not just this once"),
+                    ),
+                ],
+                &["id"],
+            )
+        },
+    },
+    Command {
+        name: "deny",
+        usage: "deny <T-n> <reason>",
+        desc: "refuse the request a task paused on; it resumes with the reason, which the agent reads and may try another way",
+        // A human's call (#56); agents never deny.
+        risk: Risk::Record,
+        mcp: false,
+        hidden: false,
+        ui: true,
+        args: || {
+            obj(
+                &[
+                    ("id", text("the task, like T-3")),
+                    ("reason", text("why, so the agent can try another way")),
+                ],
+                &["id", "reason"],
+            )
+        },
+    },
+    Command {
         name: "propose_finding",
         usage: "propose_finding",
         desc: "propose a candidate finding with evidence from this task's own traffic; a human triages and promotes it",
@@ -1260,6 +1302,12 @@ mod tests {
         }
         for n in ["promote", "export"] {
             assert_eq!(risk(n), Some(Risk::Export), "{n}");
+        }
+        // Approving or denying a paused task is the tester's call: a record
+        // on the console, never offered to an agent (#56).
+        for n in ["approve", "deny", "halt"] {
+            let c = find(n).unwrap();
+            assert_eq!((c.risk, c.mcp, c.ui), (Risk::Record, false, true), "{n}");
         }
         let god = find("god").unwrap();
         assert!(god.hidden && !god.mcp);

@@ -598,6 +598,36 @@ export function App() {
         setStatusNonce((n) => n + 1);
         return { ok: true, text: `${id} halted for good: it never runs again.` };
       },
+      approveTask: async (id, forTask) => {
+        const body = await apiJson(`/api/tasks/${encodeURIComponent(id)}`);
+        if (typeof body === "string") return { ok: false, text: `approve: ${body}` };
+        const status = (body as { status?: string }).status;
+        if (status === "draft") {
+          if (forTask) return { ok: false, text: `${id} is a draft — approve it (no --task) to start, then approve its requests as it pauses.` };
+          const err = await changeTask(id, { op: "approve" });
+          if (err) return { ok: false, text: `approve: ${err}` };
+          setStatusNonce((n) => n + 1);
+          return { ok: true, text: `${id} approved: it starts on the agent's first action.` };
+        }
+        if (status === "waiting_on_approval") {
+          const err = await changeTask(id, { op: forTask ? "approve_for_task" : "approve_once" });
+          if (err) return { ok: false, text: `approve: ${err}` };
+          setStatusNonce((n) => n + 1);
+          return {
+            ok: true,
+            text: forTask
+              ? `${id} approved for the task: its constraints now cover that request (never past the RoE).`
+              : `${id} approved once: that exact request may be sent in the next 10 minutes.`,
+          };
+        }
+        return { ok: false, text: `${id} is ${status ?? "in no state"} — nothing to approve.` };
+      },
+      denyTask: async (id, reason) => {
+        const err = await changeTask(id, { op: "deny", reason });
+        if (err) return { ok: false, text: `deny: ${err}` };
+        setStatusNonce((n) => n + 1);
+        return { ok: true, text: `${id} denied: it resumes and the agent reads your reason.` };
+      },
       task: async (id) => {
         const body = await apiJson(id ? `/api/tasks/${encodeURIComponent(id)}` : "/api/tasks");
         if (typeof body === "string") return body;
