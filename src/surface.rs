@@ -12,9 +12,11 @@
 //! Counts are what spall saw: taphttp's backfill and the live feed, the
 //! same limit as hosts (cschooley/taphttp#21).
 
-use serde::Serialize;
-use std::collections::{BTreeSet, HashMap};
-use std::sync::Mutex;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock};
 use taphttp_types::TrafficEntry;
 
 /// Endpoints kept; past this, new ones are counted as dropped.
@@ -22,6 +24,12 @@ pub const MAX_ENDPOINTS: usize = 20_000;
 const MAX_PARAMS: usize = 50;
 const MAX_STATUSES: usize = 12;
 const MAX_TASKS: usize = 20;
+/// How many of the newest exchange ids we remember, so a reload followed by
+/// taphttp's backfill (`lever::MAX_PAGE`, the newest page) does not count the
+/// same exchange twice. Comfortably larger than one backfill page.
+const RECENT_IDS: usize = 2_000;
+/// On-disk format version; a file that isn't this is ignored (start empty).
+const STORE_VERSION: u32 = 1;
 
 /// The WSTG v4.2 categories, as coverage columns: code and name.
 pub const CATEGORIES: [(&str, &str); 12] = [
@@ -115,7 +123,7 @@ pub fn split_url(url: &str) -> (String, String) {
     (host, path.to_string())
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct Ep {
     host: String,
     method: String,
@@ -135,12 +143,51 @@ struct Ep {
 struct Inner {
     eps: HashMap<String, Ep>,
     dropped: u64,
+    /// The newest exchange ids counted, oldest first, with a set beside it
+    /// for lookup: an id seen before is never counted again, so taphttp's
+    /// backfill after a reload doesn't double-count. Not the SSE history.
+    recent: VecDeque<String>,
+    recent_set: HashSet<String>,
 }
 
-/// Endpoints seen in traffic.
+impl Inner {
+    /// Remember an exchange id as counted, evicting the oldest past the cap.
+    fn note_id(&mut self, id: &str) {
+        if id.is_empty() {
+            return;
+        }
+        self.recent.push_back(id.to_string());
+        self.recent_set.insert(id.to_string());
+        while self.recent.len() > RECENT_IDS {
+            if let Some(old) = self.recent.pop_front() {
+                self.recent_set.remove(&old);
+            }
+        }
+    }
+}
+
+/// What's written to disk: the folded endpoints and the recent-id tail, so
+/// the Surface survives a restart (#112).
+#[derive(Debug, Serialize, Deserialize)]
+struct Stored {
+    version: u32,
+    eps: HashMap<String, Ep>,
+    #[serde(default)]
+    dropped: u64,
+    #[serde(default)]
+    recent: Vec<String>,
+}
+
+/// Endpoints seen in traffic. Persisted (when `attach`ed) so the Map and
+/// coverage survive a restart rather than reflecting only the backfill
+/// window (#112).
 #[derive(Debug, Default)]
 pub struct Surface {
     inner: Mutex<Inner>,
+    /// Where to persist; unset in tests and until `attach`.
+    path: OnceLock<PathBuf>,
+    /// Set when `inner` changed since the last `flush`.
+    dirty: AtomicBool,
 }
 
 /// An endpoint as the Surface view and the agent see it.
@@ -229,6 +276,11 @@ impl Surface {
             .map(|t| t.to_string());
         let params = params_of(e);
         let mut inner = self.lock();
+        // An exchange counted before (so the newest page taphttp replays on
+        // reconnect, after a reload, isn't counted again) is skipped whole.
+        if !e.id.is_empty() && inner.recent_set.contains(&e.id) {
+            return;
+        }
         if !inner.eps.contains_key(&k) {
             if inner.eps.len() >= MAX_ENDPOINTS {
                 inner.dropped += 1;
@@ -279,6 +331,74 @@ impl Surface {
             }
             Some(_) => {}
             None => ep.by_you += 1,
+        }
+        inner.note_id(&e.id);
+        self.dirty.store(true, Ordering::Relaxed);
+    }
+
+    /// Persist to `path`, loading any file already there first. Called once
+    /// at startup, before traffic flows; safe to call with no file yet.
+    pub fn attach(&self, path: PathBuf) {
+        match std::fs::read(&path) {
+            Ok(bytes) => match serde_json::from_slice::<Stored>(&bytes) {
+                Ok(stored) if stored.version == STORE_VERSION => {
+                    let mut inner = self.lock();
+                    inner.eps = stored.eps;
+                    inner.dropped = stored.dropped;
+                    inner.recent = stored.recent.into_iter().collect();
+                    inner.recent_set = inner.recent.iter().cloned().collect();
+                    tracing::info!(
+                        "surface: loaded {} endpoints from {}",
+                        inner.eps.len(),
+                        path.display()
+                    );
+                }
+                Ok(stored) => tracing::warn!(
+                    "surface: ignoring {} (format v{}, want v{STORE_VERSION}); starting empty",
+                    path.display(),
+                    stored.version
+                ),
+                Err(e) => tracing::warn!(
+                    "surface: ignoring unreadable {}: {e}; starting empty",
+                    path.display()
+                ),
+            },
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => tracing::warn!("surface: cannot read {}: {e}", path.display()),
+        }
+        let _ = self.path.set(path);
+    }
+
+    /// Write the folded endpoints to disk if they changed since the last
+    /// flush. A no-op with no path (tests) or nothing new. Returns whether
+    /// it wrote.
+    pub fn flush(&self) -> bool {
+        let Some(path) = self.path.get() else {
+            return false;
+        };
+        if !self.dirty.swap(false, Ordering::Relaxed) {
+            return false;
+        }
+        let stored = {
+            let inner = self.lock();
+            Stored {
+                version: STORE_VERSION,
+                eps: inner.eps.clone(),
+                dropped: inner.dropped,
+                recent: inner.recent.iter().cloned().collect(),
+            }
+        };
+        match serde_json::to_vec(&stored)
+            .map_err(anyhow::Error::from)
+            .and_then(|b| crate::engagement::write_atomic(path, &b))
+        {
+            Ok(()) => true,
+            Err(e) => {
+                // Leave it dirty so the next tick tries again.
+                self.dirty.store(true, Ordering::Relaxed);
+                tracing::warn!("surface: saving {} failed: {e:#}", path.display());
+                false
+            }
         }
     }
 
@@ -444,6 +564,84 @@ mod tests {
             "documented, untouched"
         );
         assert_eq!(eps.len(), 3);
+    }
+
+    #[test]
+    fn endpoints_survive_a_reload_from_disk() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("endpoints.json");
+        let s = Surface::default();
+        s.attach(path.clone());
+        s.observe(&entry(
+            "GET",
+            "https://app.test/orders/1",
+            "2026-11-25T10:00:00Z",
+            serde_json::json!({}),
+        ));
+        s.observe(&entry(
+            "POST",
+            "https://app.test/orders",
+            "2026-11-25T10:02:00Z",
+            serde_json::json!({"meta": {"actor": "agent", "task": "T-4"}}),
+        ));
+        assert!(s.flush(), "a change writes");
+        assert!(!s.flush(), "nothing new, nothing written");
+
+        // A fresh Surface (a restart) reads them back whole.
+        let s2 = Surface::default();
+        s2.attach(path);
+        let eps = s2.list(&[]);
+        assert_eq!(eps.len(), 2);
+        let get = eps.iter().find(|e| e.method == "GET").unwrap();
+        assert_eq!((get.template.as_str(), get.count, get.by_you), ("/orders/{id}", 1, 1));
+        let post = eps.iter().find(|e| e.method == "POST").unwrap();
+        assert_eq!((post.count, post.tasks.clone()), (1, vec!["T-4".to_string()]));
+    }
+
+    #[test]
+    fn a_reload_then_backfill_does_not_count_the_same_exchange_twice() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("endpoints.json");
+        let s = Surface::default();
+        s.attach(path.clone());
+        // "x-<ts>" is the entry id (see `entry`).
+        s.observe(&entry("GET", "https://app.test/a", "2026-11-25T10:00:00Z", serde_json::json!({})));
+        assert!(s.flush());
+
+        let s2 = Surface::default();
+        s2.attach(path);
+        // taphttp replays the newest page on reconnect: the same exchange id.
+        s2.observe(&entry("GET", "https://app.test/a", "2026-11-25T10:00:00Z", serde_json::json!({})));
+        assert_eq!(s2.list(&[])[0].count, 1, "the replayed exchange is not re-counted");
+        // A genuinely new exchange still counts.
+        s2.observe(&entry("GET", "https://app.test/a", "2026-11-25T10:05:00Z", serde_json::json!({})));
+        assert_eq!(s2.list(&[])[0].count, 2);
+    }
+
+    #[test]
+    fn a_malformed_or_future_store_is_ignored_not_fatal() {
+        let dir = tempfile::tempdir().unwrap();
+        let bad = dir.path().join("bad.json");
+        std::fs::write(&bad, b"not json at all").unwrap();
+        let s = Surface::default();
+        s.attach(bad); // must not panic
+        assert!(s.list(&[]).is_empty());
+
+        let future = dir.path().join("future.json");
+        std::fs::write(
+            &future,
+            serde_json::to_vec(&serde_json::json!({"version": 99, "eps": {}})).unwrap(),
+        )
+        .unwrap();
+        let s2 = Surface::default();
+        s2.attach(future);
+        assert!(s2.list(&[]).is_empty(), "a newer format is ignored, not misread");
+
+        // A missing file is fine; the Surface just starts empty and can save.
+        let s3 = Surface::default();
+        s3.attach(dir.path().join("none-yet.json"));
+        s3.observe(&entry("GET", "https://app.test/a", "2026-11-25T10:00:00Z", serde_json::json!({})));
+        assert!(s3.flush());
     }
 }
 

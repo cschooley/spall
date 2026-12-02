@@ -212,6 +212,19 @@ pub fn build(config: Config) -> anyhow::Result<App> {
         tracing::warn!("--allow-wide-scope: {}", why.join("; "));
     }
     let hub = Arc::new(Hub::new(config.history));
+    // Persist the surface so the Map and coverage survive a restart rather
+    // than reflecting only taphttp's backfill window (#112). A subdirectory,
+    // so engagement::Store (which reads every `*.json` here as an engagement)
+    // never sees the file.
+    let surface_dir = config.engagements.join("surface");
+    if let Err(e) = engagement::create_dir_private(&surface_dir) {
+        tracing::warn!(
+            "surface: cannot create {} ({e}); the Map won't persist this run",
+            surface_dir.display()
+        );
+    } else {
+        hub.surface.attach(surface_dir.join("endpoints.json"));
+    }
     let lever = config.taphttp_api.as_ref().map(|base| {
         Arc::new(lever::Lever::new(
             base.clone(),
@@ -570,6 +583,15 @@ impl App {
                 tokio::time::sleep(Duration::from_secs(2)).await;
             }
         };
+        // Persist the surface a few seconds after it last changed (#112), so
+        // the Map survives a restart. `flush` is a no-op when nothing changed.
+        let surface_hub = state.hub.clone();
+        let surface_flush = async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(10)).await;
+                surface_hub.surface.flush();
+            }
+        };
         let source = async {
             match lever {
                 Some(lever) => {
@@ -592,6 +614,7 @@ impl App {
             r = agents => r,
             r = oob => r,
             r = sandboxes => r,
+            r = surface_flush => r,
         }
     }
 }
