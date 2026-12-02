@@ -45,9 +45,34 @@ then hand it back with `save_poc`.
    a short script, a `curl` sequence, a minimal HTML page. Keep it readable:
    the tester will review it. Each unsafe send through the gate still asks a
    human first; nothing leaves scope.
-4. **Make it reproducible.** The proof should carry the exact request(s),
-   the response excerpt that proves it, and one line on what a reader should
-   see. Assume the tester runs it once, months from now.
+4. **Make it reproducible — lead with a block the reader can paste.** The
+   single most convincing part of the proof is a self-contained command block
+   a developer pastes into a terminal and watches run. Put one near the top,
+   clearly delimited (a fenced ```sh block), under these rules:
+   - **One block, paste-and-run.** No prose between the commands — the reader
+     selects the whole block and runs it as a unit. Set a variable once
+     (`URL="…"`) and reuse it.
+   - **Expected output inline, as comments.** Each command is preceded or
+     followed by a `# expect: …` line, so the reader knows what proves it.
+   - **Include the control.** If the finding is a bypass (a filter that
+     *should* have blocked it), put the blocked case in the same block
+     (`# expect: 403`) so the contrast is self-evident.
+   - **Only the non-destructive commands from step 2** — the same `curl`/
+     observe-only steps you already ran, nothing new.
+
+   Example shape:
+   ```sh
+   # PoC — <one-line claim> (<candidate id>, <WSTG rule>)
+   URL="http://target/path"
+   curl -s -o out.bin "$URL" -w 'HTTP %{http_code}  %{size_download} bytes\n'   # expect: HTTP 200  3246 bytes
+   head -c8 out.bin | xxd                                                        # expect magic: 03d9a29a 67fb4bb5
+   sha256sum out.bin                                                             # expect: 612ce2ab…684
+   curl -s -o /dev/null -w '%{http_code}\n' "http://target/blocked-sibling"      # control — expect: 403
+   ```
+
+   Below the block, keep the exact request/response excerpt that proves it and
+   one line on what a reader should see. Assume the tester runs it once, months
+   from now.
 5. **Save it.** Call `save_poc` with that proof as its text. It becomes a
    task artifact the tester opens; it is not a finding (propose_finding
    stays for that). Then `report` what you proved and, plainly, what you

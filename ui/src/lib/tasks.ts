@@ -376,6 +376,32 @@ export function messages(t: Task): Message[] {
   return out;
 }
 
+/** A proof or output file a task produced (#13 slices 3 & 7): the PoC the
+ * agent saved, a sandbox command's full output, and the like. */
+export interface TaskArtifact {
+  id: string;
+  kind: string;
+  label: string;
+  size: number;
+  contentType: string;
+}
+
+/** Parse GET /api/tasks/{id}/artifacts. Labels and kinds are agent-written,
+ * so they stay text (rendered, never as HTML). */
+export function asArtifacts(body: unknown): TaskArtifact[] {
+  const arr = body && typeof body === "object" && Array.isArray((body as Record<string, unknown>).artifacts) ? (body as { artifacts: unknown[] }).artifacts : [];
+  return arr
+    .filter((x): x is Record<string, unknown> => !!x && typeof x === "object")
+    .map((x) => ({ id: str(x.id), kind: str(x.kind), label: str(x.label), size: num(x.size), contentType: str(x.content_type) }))
+    .filter((a) => /^A-\d{1,9}$/.test(a.id));
+}
+
+/** GET /api/tasks/{id}/artifacts: a task's stored proofs and outputs. */
+export async function taskArtifacts(id: string): Promise<TaskArtifact[]> {
+  const body = await apiJson(`/api/tasks/${encodeURIComponent(id)}/artifacts`);
+  return typeof body === "string" ? [] : asArtifacts(body);
+}
+
 export interface NewTask {
   goal: string;
   role: string;

@@ -79,6 +79,11 @@ function tasksApi(page: Page, tasks: Json[], agentModel: string | null = null) {
     }
     return r.fulfill({ json: t });
   });
+  void page.route(/\/api\/tasks\/T-\d+\/artifacts$/, (r) => {
+    const id = new URL(r.request().url()).pathname.split("/")[3];
+    const arts = id === "T-3" ? [{ id: "A-1", kind: "poc", label: `conf04-poc ${P}`, size: 2947, content_type: "text/plain; charset=utf-8", task: "T-3" }] : [];
+    return r.fulfill({ json: { artifacts: arts } });
+  });
   void page.route(/\/api\/candidates(\?.*)?$/, (r) =>
     r.fulfill({
       json: {
@@ -129,6 +134,9 @@ test("4 opens Tasks: the list, the task card, its request log and the agent's pr
   await expect(card).toContainText("3 × 5xx");
   await expect(card.locator(".plan li")).toHaveText(["✓baseline the API", `○replay GETs ${P}`]);
   await expect(card.getByRole("link", { name: "c-0000000a · WSTG-INFO-05" })).toHaveAttribute("href", "#findings/c-0000000a");
+  // The proof the agent saved is linked from the card, not orphaned; its label stays text.
+  const arts = card.getByRole("list", { name: "T-3 artifacts" });
+  await expect(arts.getByRole("link", { name: /conf04-poc/ })).toHaveAttribute("href", "/api/artifacts/A-1");
   const log = card.getByRole("table", { name: "T-3 request log" });
   await expect(log.locator("tbody tr")).toHaveCount(2);
   await expect(log.locator("tbody tr").nth(1)).toContainText("denied");

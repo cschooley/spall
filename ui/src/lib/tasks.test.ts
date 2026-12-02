@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { asTask, asTasks, asWaiting, chipOf, costText, createTask, decide, forTaskText, messages, requestRows, taskFromHash, taskLines, taskListLines, usageText } from "./tasks.ts";
+import { asArtifacts, asTask, asTasks, asWaiting, chipOf, costText, createTask, decide, forTaskText, messages, requestRows, taskFromHash, taskLines, taskListLines, usageText } from "./tasks.ts";
 
 const P = `<img src=x onerror="window.__pwned=1">`;
 
@@ -121,6 +121,24 @@ test("a full task: constraints, plan, request rows and messages", () => {
   assert.equal(asTask({ goal: "no id" }), null);
   assert.deepEqual(asTasks({ tasks: [FULL, null, { id: 5 }] }).map((x) => x.id), ["T-3"]);
   assert.equal(asTasks({ tasks: [{ ...FULL, log: undefined, log_len: 9 }] })[0]!.logLen, 9);
+});
+
+test("task artifacts: only A-n rows, fields mapped, labels kept as text", () => {
+  const a = asArtifacts({
+    artifacts: [
+      { id: "A-1", kind: "poc", label: "conf04.txt", size: 2947, content_type: "text/plain; charset=utf-8" },
+      { id: "bad", kind: "poc", label: "x" },
+      null,
+      "nope",
+      { id: "A-2", kind: "output", label: P, size: "x" },
+    ],
+  });
+  assert.deepEqual(a, [
+    { id: "A-1", kind: "poc", label: "conf04.txt", size: 2947, contentType: "text/plain; charset=utf-8" },
+    { id: "A-2", kind: "output", label: P, size: 0, contentType: "" },
+  ]);
+  assert.deepEqual(asArtifacts(null), []);
+  assert.deepEqual(asArtifacts({ artifacts: "no" }), []);
 });
 
 test("chips and hashes", () => {

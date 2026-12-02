@@ -17,9 +17,11 @@ import {
   finished,
   messages,
   requestRows,
+  taskArtifacts,
   taskFromHash,
   usageText,
   type Task,
+  type TaskArtifact,
 } from "../lib/tasks.ts";
 import { Card } from "./Approvals.tsx";
 import { IntakePanel } from "./Intake.tsx";
@@ -202,6 +204,7 @@ function TaskCard({ t, agentModel, onChanged, onOpenExchange }: { t: Task; agent
   const [armed, setArmed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cands, setCands] = useState<Candidate[]>([]);
+  const [arts, setArts] = useState<TaskArtifact[]>([]);
   useEffect(() => {
     if (!armed) return;
     const id = setTimeout(() => setArmed(false), 4000);
@@ -210,6 +213,7 @@ function TaskCard({ t, agentModel, onChanged, onOpenExchange }: { t: Task; agent
   useEffect(() => {
     let live = true;
     void apiJson("/api/candidates").then((b) => live && typeof b !== "string" && setCands(asCandidates(b).filter((c) => c.flaggedBy === `agent:${t.id}`)));
+    void taskArtifacts(t.id).then((a) => live && setArts(a));
     return () => {
       live = false;
     };
@@ -333,6 +337,26 @@ function TaskCard({ t, agentModel, onChanged, onOpenExchange }: { t: Task; agent
               <li key={c.id}>
                 <a href={`#findings/${encodeURIComponent(c.id)}`}>{`${c.id} · ${c.ruleId}`}</a>
                 <span className="note">{c.message}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="note">None yet.</p>
+        )}
+      </div>
+      <div className="sect">
+        <h3>
+          Proofs &amp; artifacts <span className="note">· the proof the agent built, and sandbox output</span>
+        </h3>
+        {arts.length ? (
+          <ul className="artifacts" aria-label={`${t.id} artifacts`}>
+            {arts.map((a) => (
+              <li key={a.id}>
+                <span className="kind">{a.kind}</span>{" "}
+                <a className="artifact-link" href={`/api/artifacts/${encodeURIComponent(a.id)}`} target="_blank" rel="noreferrer">
+                  {a.label} ↗
+                </a>{" "}
+                <span className="note">{`${a.id} · ${a.size} B`}</span>
               </li>
             ))}
           </ul>
