@@ -37,7 +37,7 @@ RUN touch src/main.rs src/lib.rs \
 # The sandbox sensor (#13, `spall sandboxd`): the same binary with the
 # Docker CLI, the only image that is given the Docker socket. Not the
 # default target: compose builds it with `target: sandboxd`.
-FROM docker:29.9.2-cli@sha256:5e6baf67325a79f64ed3bed6863954d5e05d0f3d4e57cbdb14809346814bbfdb AS sandboxd
+FROM docker:29.10.2-cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439 AS sandboxd
 COPY --from=build /spall /spall
 ENTRYPOINT ["/spall", "sandboxd"]
 
